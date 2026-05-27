@@ -2,17 +2,21 @@ package com.ead.authuser.clients;
 
 import com.ead.authuser.dtos.CourseRecordDto;
 import com.ead.authuser.dtos.ResponsePageDto;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -29,39 +33,39 @@ public class CourseClient {
         this.restClient = restClientBuilder.build();
     }
 
-    public Page<CourseRecordDto> getAllCoursesByUser(UUID userId, Pageable pageable){
+    //    @Retry(name = "retryInstance", fallbackMethod = "retryfallback")
+//    @CircuitBreaker(name = "circuitbreakerInstance", fallbackMethod = "circuitbreakerfallback")
+    @CircuitBreaker(name = "circuitbreakerInstance")
+    public Page<CourseRecordDto> getAllCoursesByUser(UUID userId, Pageable pageable) {
         String url = baseUrlCourse + "/courses?userId=" + userId + "&page=" + pageable.getPageNumber() + "&size="
                 + pageable.getPageSize() + "&sort=" + pageable.getSort().toString().replace(": ", ",");
 
         logger.debug("Request URL: {} ", url);
 
-        try{
+        try {
             return restClient.get()
                     .uri(url)
                     .retrieve()
-                    .body(new ParameterizedTypeReference<ResponsePageDto<CourseRecordDto>>() {});
+                    .body(new ParameterizedTypeReference<ResponsePageDto<CourseRecordDto>>() {
+                    });
 
-        }catch (RestClientException e){
+        } catch (RestClientException e) {
             logger.error("Error Request RestClient with cause: {}", e.getMessage());
             throw new RuntimeException("Error Request RestClient ", e);
         }
 
     }
 
-    public void deleteUserCourseInCourse(UUID userId){
-        String url = baseUrlCourse + "/courses/users/" + userId;
-        logger.debug("Request URL: {} ", url);
+    public Page<CourseRecordDto> retryfallback(UUID userId, Pageable pageable, Throwable t) {
+        logger.error("Inside retry retryfallback, cause - {}", t.toString());
+        List<CourseRecordDto> searchResult = new ArrayList<>();
+        return new PageImpl<>(searchResult);
+    }
 
-        try{
-            restClient.delete()
-                    .uri(url)
-                    .retrieve()
-                    .toBodilessEntity();
-
-        }catch (RestClientException e){
-            logger.error("Error DELETE RestClient with cause: {}", e.getMessage());
-            throw new RuntimeException("Error DELETE RestClient ", e);
-        }
+    public Page<CourseRecordDto> circuitbreakerfallback(UUID userId, Pageable pageable, Throwable t) {
+        logger.error("Inside circuit breaker fallback, cause - {}", t.toString());
+        List<CourseRecordDto> searchResult = new ArrayList<>();
+        return new PageImpl<>(searchResult);
     }
 
 }
